@@ -1,93 +1,98 @@
 import streamlit as st
 import requests
-     
-# Configuración de la página
+
 st.set_page_config(
     page_title="Conversor de Monedas",
     page_icon="💰"
 )
- 
+
 st.title("💰 Conversor de Monedas")
 
-API_URL = "https://api.frankfurter.dev"
+monedas = {
+    "Dólar estadounidense (USD)": "USD",
+    "Euro (EUR)": "EUR",
+    "Peso colombiano (COP)": "COP",
+    "Peso mexicano (MXN)": "MXN",
+    "Libra esterlina (GBP)": "GBP",
+    "Yen japonés (JPY)": "JPY",
+    "Real brasileño (BRL)": "BRL"
+}
 
-# Lista de monedas fija
-currency_list = [ 
-    "USD",
-    "EUR",
-    "COP",
-    "MXN",
-    "GBP",
-    "JPY",
-    "BRL",
-    "CAD",
-    "AUD",
-    "CHF"
-]
+# Tasas de respaldo (offline)
+tasas_respaldo = {
+    "USD": {"COP": 4000, "EUR": 0.85, "MXN": 19.0, "GBP": 0.74, "JPY": 145, "BRL": 5.4},
+    "COP": {"USD": 0.00025, "EUR": 0.00021, "MXN": 0.0048, "GBP": 0.00018, "JPY": 0.036, "BRL": 0.0013},
+    "EUR": {"USD": 1.17, "COP": 4700, "MXN": 22.3, "GBP": 0.87, "JPY": 170, "BRL": 6.3},
+    "MXN": {"USD": 0.053, "COP": 210, "EUR": 0.045, "GBP": 0.039, "JPY": 7.7, "BRL": 0.29},
+    "GBP": {"USD": 1.35, "COP": 5400, "EUR": 1.15, "MXN": 25.5, "JPY": 195, "BRL": 7.2},
+    "JPY": {"USD": 0.0069, "COP": 28, "EUR": 0.0059, "MXN": 0.13, "GBP": 0.0051, "BRL": 0.037},
+    "BRL": {"USD": 0.185, "COP": 740, "EUR": 0.16, "MXN": 3.45, "GBP": 0.14, "JPY": 27}
+}
 
-# Interfaz
-col1, col2 = st.columns(2)
-
-with col1:
-    from_currency = st.selectbox(
-        "Moneda origen",
-        currency_list,
-        index=0
-    )
-
-with col2:
-    to_currency = st.selectbox(
-        "Moneda destino",
-        currency_list,
-        index=2
-    )
-
-amount = st.number_input(
-    "Cantidad",
-    min_value=0.0,
-    value=1.0,
-    step=1.0
+origen_nombre = st.selectbox(
+    "Moneda origen",
+    list(monedas.keys())
 )
 
-# Conversión
+destino_nombre = st.selectbox(
+    "Moneda destino",
+    list(monedas.keys()),
+    index=2
+)
+
+cantidad = st.number_input(
+    "Cantidad",
+    min_value=0.01,
+    value=1.00,
+    step=0.01
+)
+
 if st.button("Convertir"):
 
-    if from_currency == to_currency:
-        st.warning("Selecciona dos monedas diferentes.")
+    origen = monedas[origen_nombre]
+    destino = monedas[destino_nombre]
+
+    # Si son iguales
+    if origen == destino:
+        st.success(f"{cantidad:.2f} {origen} = {cantidad:.2f} {destino}")
 
     else:
         try:
-            response = requests.get(
-                f"{API_URL}/latest",
-                params={
-                    "amount": amount,
-                    "from": from_currency,
-                    "to": to_currency
-                },
-                timeout=10
-            )
+            # API principal
+            url = f"https://api.frankfurter.app/latest?amount={cantidad}&from={origen}&to={destino}"
 
-            response.raise_for_status()
+            respuesta = requests.get(url, timeout=5)
+            respuesta.raise_for_status()
 
-            data = response.json()
+            datos = respuesta.json()
 
-            result = data["rates"][to_currency]
+            resultado = datos["rates"][destino]
 
             st.success(
-                f"{amount:.2f} {from_currency} = "
-                f"{result:.2f} {to_currency}"
+                f"{cantidad:.2f} {origen} = "
+                f"{resultado:.2f} {destino}"
             )
 
-            st.info(f"Fecha de la tasa: {data['date']}")
+            st.info(f"Fecha de actualización: {datos['date']}")
 
-        except requests.exceptions.Timeout:
-            st.error("La API tardó demasiado en responder.")
+        except Exception:
+            # Respaldo offline
+            tasa = tasas_respaldo.get(origen, {}).get(destino)
 
-        except requests.exceptions.ConnectionError:
-            st.error("No se pudo conectar con la API.")
+            if tasa:
+                resultado = cantidad * tasa
 
-        except Exception as e:
-            st.error(f"Ocurrió un error: {e}")
+                st.warning(
+                    "⚠️ No fue posible conectarse a la API. "
+                    "Se están usando tasas de respaldo."
+                )
+
+                st.success(
+                    f"{cantidad:.2f} {origen} = "
+                    f"{resultado:.2f} {destino}"
+                )
+            else:
+                st.error("No existe una tasa de conversión disponible.")
 
 st.markdown("---")
-st.caption("Datos obtenidos desde Frankfurter.")
+st.caption("Conversor de monedas con API y modo de respaldo.")
